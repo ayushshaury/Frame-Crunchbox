@@ -315,6 +315,8 @@ YouTube often blocks cloud server IPs with "Sign in to confirm you're not a bot"
 2. The first run prints a `RELAY_TOKEN`. Add it in Render under **Environment** and deploy.
 3. Leave the window open. It reconnects by itself and prints `Connected` when ready.
 
+To start it hidden at Windows sign-in, put a shortcut to `pythonw.exe "<project>\backend\home_relay.py"` in the `shell:startup` folder. Its log is `%LOCALAPPDATA%\FrameCrunchbox\relay.log`. Turn it off in Task Manager under **Startup apps**.
+
 YouTube downloads work only while the script is running and the PC is awake and online. `/api/health` shows `home_relay_connected`. For another server, pass `--server https://your-backend-url`.
 
 ### Frontend on Vercel

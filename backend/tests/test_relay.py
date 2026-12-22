@@ -57,6 +57,13 @@ def test_every_operation_uses_relay(connected, tmp_path, call):
     assert ydl.call_args.args[0]["proxy"] == "http://127.0.0.1:9999"
 
 
+def test_light_client_used_through_relay(connected):
+    with patch("app.services.pot_service.get_po_token") as get_po_token:
+        args = service.get_effective_extractor_args(VIDEO)
+    assert args["youtube"] == {"player_client": ["visionos"]}
+    get_po_token.assert_not_called()
+
+
 def test_offline_relay_is_explained(monkeypatch):
     monkeypatch.setattr(settings, "RELAY_TOKEN", "x")
     message = service.classify_ytdlp_error("Sign in to confirm you\u2019re not a bot")
@@ -73,6 +80,17 @@ def test_offline_relay_is_explained(monkeypatch):
 ])
 def test_pc_allows_only_youtube(host, port, ok):
     assert home_relay.is_allowed(host, port) is ok
+
+
+def test_only_one_copy_runs(monkeypatch, tmp_path):
+    monkeypatch.setattr(home_relay, "STATE_DIR", tmp_path)
+    first = home_relay.acquire_single_instance()
+    assert first is not None
+    assert home_relay.acquire_single_instance() is None
+    first.close()
+    second = home_relay.acquire_single_instance()
+    assert second is not None
+    second.close()
 
 
 def test_pc_refuses_private_address_behind_allowed_name():

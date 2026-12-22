@@ -77,6 +77,13 @@ def get_effective_extractor_args(url: str = "") -> Dict[str, Any]:
     from app.services.pot_service import get_po_token
 
     args = copy.deepcopy(DEFAULT_EXTRACTOR_ARGS)
+    if relay.connected and is_youtube_url(url):
+        # A home IP does not need the extra clients or PO tokens. This client returns every
+        # quality without solving JavaScript, which is very slow on a small server and can
+        # exhaust its memory.
+        args["youtube"]["player_client"] = ["visionos"]
+        return args
+
     video_id = extract_youtube_id(url) if url else None
     
     po_token = get_po_token(video_id or "") if video_id else get_po_token("")

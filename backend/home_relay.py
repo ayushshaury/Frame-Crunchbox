@@ -10,9 +10,11 @@ import argparse
 import asyncio
 import ipaddress
 import json
+import os
 import secrets
 import socket
 import sys
+import tempfile
 from pathlib import Path
 
 from websockets.asyncio.client import connect
@@ -25,6 +27,7 @@ ALLOWED_DOMAINS = (
     "youtubei.googleapis.com", "jnn-pa.googleapis.com",
 )
 CHUNK = 65536
+STATE_DIR = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "FrameCrunchbox"
 
 
 def load_token() -> str:
@@ -42,6 +45,24 @@ def load_token() -> str:
     print(f"    RELAY_TOKEN = {token}\n")
     print("Keep it private. It is saved in backend/.env, which git ignores.\n")
     return token
+
+
+def acquire_single_instance():
+    """Returns an open lock file, or None if another copy is already running."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    lock = open(STATE_DIR / "relay.lock", "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        return None
+    return lock
 
 
 def is_allowed(host: str, port: int) -> bool:
@@ -133,7 +154,7 @@ async def run(server: str, token: str) -> None:
                 print("The server does not have the relay yet. Deploy the new code.", flush=True)
             else:
                 print(f"Server answered HTTP {code}.", flush=True)
-        except (OSError, asyncio.TimeoutError, ConnectionClosed) as e:
+        except Exception as e:  # runs unattended, so always retry
             print(f"Connection lost: {e or type(e).__name__}", flush=True)
         print(f"Trying again in {delay}s.", flush=True)
         await asyncio.sleep(delay)
@@ -146,6 +167,11 @@ def main() -> None:
     args = parser.parse_args()
     if not args.server.startswith(("https://", "http://127.0.0.1", "http://localhost")):
         sys.exit("--server must use https:// so that the token stays private.")
+    lock = acquire_single_instance()
+    if lock is None:
+        sys.exit("Already running in the background. Nothing to do.")
+    if sys.stdout is None:  # started hidden with pythonw, so there is no console
+        sys.stdout = sys.stderr = open(STATE_DIR / "relay.log", "w", encoding="utf-8")
     try:
         asyncio.run(run(args.server, load_token()))
     except KeyboardInterrupt:
