@@ -1,335 +1,283 @@
-# Frame Crunchbox — Video & Playlist Downloader
+<div align="center">
 
-A modern, high-performance web application designed with an editorial Bauhaus aesthetic to inspect public media metadata, discover available resolutions, and download individual videos or entire playlists as **MP4**, **WebM**, **MP3**, or **M4A** using **FastAPI**, **yt-dlp**, **FFmpeg**, and **React (Vite)**.
+<img src="docs/logo.png" alt="Frame Crunchbox logo" width="88" />
 
----
+# Frame Crunchbox
 
-## 1. Architecture & System Overview
+**Download videos and playlists in the format and quality you choose.**
+
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)
+![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
+![FFmpeg](https://img.shields.io/badge/FFmpeg-media-007808?logo=ffmpeg&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
+
+[Live site](https://framecrunchbox.vercel.app) · [Getting started](#getting-started) · [Desktop app](#desktop-app) · [API](#api) · [Deployment](#deployment)
+
+<img src="docs/screenshot.png" alt="Frame Crunchbox home page" width="860" />
+
+</div>
+
+## Overview
+
+Frame Crunchbox is a web and Windows desktop app for saving online videos. Paste a link, pick a quality, and the file is saved to your device. It has no accounts and no database, and the server deletes its temporary files after each download.
+
+> [!IMPORTANT]
+> YouTube blocks most cloud servers, so many YouTube links fail on the live site with a "bot verification" message. For YouTube, use the [desktop app](#desktop-app) or [run it locally](#getting-started). Both use your own internet connection.
+
+## Features
+
+| | |
+|---|---|
+| **Video** | MP4 or WebM, in the resolutions the source offers, up to 4K |
+| **Audio** | MP3 (192 kbps), M4A, or the original audio stream |
+| **Playlists** | Lists up to 50 items, then downloads them one by one or as a queue |
+| **Progress** | Shows percentage, speed and time left |
+| **Retries** | Starts a new session when YouTube refuses a download |
+| **Safety** | Blocks links to private networks and cleans file names |
+
+## How it works
 
 ```mermaid
-graph TD
-    subgraph Client["Client Tier (React + Vite)"]
-        UI["Frame Crunchbox UI"]
-        SV["Single Video Mode"]
-        PQ["Playlist & Batch Queue"]
-        Cancel["AbortController Stream Cancellation"]
-        Modal["Geometric Celebration Modal"]
+flowchart LR
+    User([User])
+
+    subgraph Client
+        Web["Web app<br/>React + Vite"]
+        Desktop["Desktop app<br/>Windows .exe"]
     end
 
-    subgraph Server["Backend Tier (FastAPI)"]
-        Security["SSRF Validation & URL Sanitizer"]
-        API["FastAPI Core Engine"]
-        InfoRoute["Metadata Resolver (/api/info, /api/playlist)"]
-        DLRoute["Stream Delivery (/api/download)"]
-        ProgRoute["Progress Tracker (/api/progress/{job_id})"]
-        Limiter["Concurrency Limiter (Semaphore)"]
+    subgraph Server["FastAPI backend"]
+        Check["URL validation"]
+        Info["Info and playlist"]
+        Download["Download"]
+        Progress["Progress"]
     end
 
-    subgraph Engine["Processing & Remux Engine"]
-        YTDLP["yt-dlp Core Service"]
-        FFMPEG["FFmpeg Remuxer (Lossless Stream Copy)"]
-        TempDisk["Isolated Temporary Disk Buffer"]
+    subgraph Media["Media tools"]
+        YTDLP["yt-dlp"]
+        FFmpeg["FFmpeg"]
+        Temp[("Temporary files")]
     end
 
-    UI --> SV
-    UI --> PQ
-    SV --> Security
-    PQ --> Security
-    Security --> API
-    API --> InfoRoute
-    API --> DLRoute
-    API --> ProgRoute
-    InfoRoute --> YTDLP
-    DLRoute --> Limiter
-    Limiter --> YTDLP
-    YTDLP --> FFMPEG
-    FFMPEG --> TempDisk
-    TempDisk -->|Chunked Binary Streaming| UI
-    Cancel -.->|Abort Signal| DLRoute
-    UI --> Modal
+    Source[("Video site")]
+
+    User --> Web & Desktop
+    Web & Desktop --> Check
+    Web & Desktop -. polls .-> Progress
+    Check --> Info & Download
+    Info & Download --> YTDLP
+    YTDLP <--> Source
+    YTDLP --> FFmpeg --> Temp
+    Temp -- file stream --> Client
+
+    classDef red fill:#E53935,stroke:#171717,color:#fff
+    classDef blue fill:#2457D6,stroke:#171717,color:#fff
+    classDef yellow fill:#E9B949,stroke:#171717,color:#171717
+    class Web,Desktop red
+    class Check,Info,Download,Progress blue
+    class YTDLP,FFmpeg,Temp yellow
 ```
 
----
+The desktop app contains its own copy of the backend, so nothing passes through a hosted server.
 
-## 2. User Workflow & Lifecycle
+<details>
+<summary><b>What happens during a download</b></summary>
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as User
-    participant UI as Frame Crunchbox UI
-    participant Backend as FastAPI Server
-    participant Engine as yt-dlp & FFmpeg
+    actor User
+    participant App as Web or desktop app
+    participant API as FastAPI
+    participant DL as yt-dlp + FFmpeg
 
-    User->>UI: Paste Video or Playlist URL
-    Note over UI: Instant Link Recognition (Green Affirmative Badge)
-    User->>UI: Click Fetch Video
-    UI->>Backend: POST /api/info or /api/playlist
-    Backend->>Engine: Resolve Metadata & Format Options
-    Engine-->>Backend: Return Clean Metadata JSON
-    Backend-->>UI: Metadata, Thumbnail & Available Resolutions
-    UI-->>User: Display Format Selector & Video Preview
+    User->>App: Paste link
+    App->>API: POST /api/info
+    API->>API: Validate URL
+    API->>DL: Read video details
+    DL-->>App: Title, thumbnail, qualities
+    User->>App: Choose quality and download
+    App->>API: POST /api/download
 
-    User->>UI: Choose Format/Quality & Click Download
-    UI->>Backend: POST /api/download (with job_id)
-    Backend->>Engine: Stream Processing & FFmpeg Packaging
-
-    loop Progress Polling & Streaming
-        UI->>Backend: GET /api/progress/{job_id}
-        Backend-->>UI: Live Progress (Percent, Speed MB/s, ETA)
+    par Prepare the file
+        API->>DL: Download and merge
+        opt YouTube returns 403
+            DL->>DL: Retry with a new session (4 attempts in total)
+        end
+    and Show progress
+        loop Until the file is ready
+            App->>API: GET /api/progress/{job_id}
+            API-->>App: Percent, speed, time left
+        end
     end
 
-    alt Stream Cancelled by User
-        User->>UI: Click Cancel Download
-        UI->>Backend: Abort HTTP Stream (AbortController)
-        Backend->>Engine: Terminate In-Flight Remux
-    else Download Successful
-        Backend-->>UI: Stream Binary Media Chunks
-        UI-->>User: Trigger Browser File Save
-        UI->>User: Display Geometric Celebration Modal
-    end
-
-    Backend->>Backend: Purge Ephemeral Files
+    API-->>App: Stream the file
+    App-->>User: Save to Downloads
+    API->>API: Delete temporary files
 ```
 
----
+</details>
 
-## 3. Core Capabilities
+<details>
+<summary><b>Download states</b></summary>
 
-- **Single Video & Full Playlist Queue**:
-  - Download individual videos on demand (MP4, WebM, MP3, M4A).
-  - Resolve complete public playlists (up to 50 items in seconds) and download entries individually or via automated batch queue.
-- **Instant Download Cancellation**:
-  - Cancel in-flight downloads at any second with a dedicated Cancel button that aborts the HTTP stream cleanly via `AbortController` without orphan server tasks.
-- **Geometric Download Celebration Modal**:
-  - Joyful Bauhaus modal with bouncing geometric confetti particles, media format badge, and auto-dismiss countdown.
-- **Intelligent Link Recognition**:
-  - Live affirmative stream detection for YouTube videos, playlists, and web feeds with positive green status feedback.
-- **Editorial Bauhaus Design & Animations**:
-  - Restrained ivory `#F4F0E6`, text black `#171717`, primary accents (crimson red, cobalt blue, yellow), hard shadows, and Space Grotesk typography.
-  - Kinetic Hero typography with interactive primary dots (`.hero-dot-red`, `.hero-dot-blue`).
-  - Interactive mechanical workflow cards and specification matrix radar cards with rotating shape badges and live data indicators.
-- **Dynamic Quality Discovery & Audio Extraction**:
-  - Detects actual available source resolutions (up to 4K UHD, 1080p FHD, 720p HD).
-  - Pristine standalone audio extractions in universal MP3 (192 kbps) or Apple AAC (M4A).
-- **Stateless & Memory Efficient**:
-  - **No database required.** Zero SQLite, PostgreSQL, or Redis overhead.
-  - Ephemeral disk buffers are purged immediately after binary delivery.
-- **Security Hardened**:
-  - Strict SSRF protection rejecting loopback, local/private subnets (`10.x`, `172.16-31.x`, `192.168.x`), and cloud metadata (`169.254.169.254`).
-  - No shell interpolation (`shell=True` prohibited). All execution is mediated via direct Python APIs.
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Preparing
+    Preparing --> Downloading
+    Downloading --> Merging
+    Downloading --> Preparing: refused, retry
+    Merging --> Saving
+    Saving --> Complete
+    Preparing --> Failed
+    Downloading --> Failed
+    Complete --> [*]
+    Failed --> [*]
+```
 
----
+</details>
 
-## 4. Tech Stack
+## Getting started
 
-- **Frontend**: React 19, Vite, Lucide Icons, Pure Vanilla CSS (custom Bauhaus tokens).
-- **Backend**: Python 3.11+, FastAPI, Uvicorn, `yt-dlp`, FFmpeg / FFprobe.
-- **Deployment Targets**:
-  - Backend: Docker / Web Service (with system FFmpeg).
-  - Frontend: Vercel Static Site deployment.
-
----
-
-## 5. Prerequisites
-
-Before running locally, verify your system has:
-
-1. **Python 3.10+**:
-   ```powershell
-   python --version
-   ```
-2. **Node.js 18+ and npm**:
-   ```powershell
-   node -v
-   npm -v
-   ```
-3. **FFmpeg and FFprobe** (must be available in your system `PATH`):
-   ```powershell
-   ffmpeg -version
-   ffprobe -version
-   ```
-   > *Windows Tip:* Install via winget (`winget install Gyan.FFmpeg`) or Chocolatey (`choco install ffmpeg`), then restart your terminal.
-
----
-
-## 6. Local Development Setup (Windows PowerShell)
-
-### Step 1: Backend Setup
-
-In your first PowerShell terminal:
+**You need:** [Python 3.11](https://www.python.org/downloads/), [Node.js 22](https://nodejs.org/), and [FFmpeg](https://ffmpeg.org/download.html) (`ffmpeg` and `ffprobe` on your `PATH`).
 
 ```powershell
-# Navigate to backend directory
-cd backend
+git clone https://github.com/ayushshaury/Frame-Crunchbox.git
+cd Frame-Crunchbox
+```
 
-# (Optional) Create and activate a virtual environment
+**1. Start the backend**
+
+```powershell
+cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# Install backend dependencies
 pip install -r requirements.txt
-
-# Verify dependencies and tools
-python -c "import fastapi, yt_dlp; print('Python dependencies OK')"
-ffmpeg -version
-
-# Launch the FastAPI server with hot-reload
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn app.main:app --reload --port 8000
 ```
 
-- **API Base**: `http://127.0.0.1:8000`
-- **Swagger Documentation**: `http://127.0.0.1:8000/docs`
-- **Health Check**: `http://127.0.0.1:8000/api/health`
-
-### Step 2: Frontend Setup
-
-In a second PowerShell terminal:
+**2. Start the frontend** in a second terminal
 
 ```powershell
-# Navigate to frontend directory
 cd frontend
-
-# Install dependencies
 npm install
-
-# Start the Vite development server
 npm run dev
 ```
 
-- **Local Application URL**: `http://localhost:5173`
+Open **http://localhost:5173**.
 
----
+## Desktop app
 
-## 7. API Reference
+The desktop app is a single `.exe` with Python, FFmpeg and the web page inside. People who use it need only Windows and Microsoft Edge.
 
-All routes are prefixed with `/api`.
+To build it, install the frontend packages first (`npm install` in `frontend`), then run this from the project folder:
 
-### `GET /api/health`
-Checks backend connectivity and verifies `yt-dlp` and `ffmpeg` availability.
-
-**Response (`200 OK`)**:
-```json
-{
-  "status": "ok",
-  "yt_dlp_available": true,
-  "ffmpeg_available": true
-}
+```powershell
+pip install pyinstaller fastapi uvicorn pydantic-settings yt-dlp
+python desktop\build.py
 ```
 
-### `POST /api/info`
-Extracts normalized video metadata, title, duration, and available resolutions.
+The result is `desktop\build\out\Frame_Crunchbox.exe`. Rebuild it from time to time, because video sites change and `yt-dlp` needs to keep up.
 
-**Request Body**:
-```json
+## API
+
+Interactive documentation is available at `/docs` while the backend is running.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Status of the server and its tools |
+| `POST` | `/api/info` | Title, thumbnail, duration and qualities of a video |
+| `POST` | `/api/playlist` | Items in a playlist (first 50) |
+| `POST` | `/api/download` | Prepares the file and streams it back |
+| `GET` | `/api/progress/{job_id}` | Progress of a running download |
+
+<details>
+<summary><b>Example: download a video</b></summary>
+
+```http
+POST /api/download
+Content-Type: application/json
+
 {
-  "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-}
-```
-
-**Response (`200 OK`)**:
-```json
-{
-  "title": "Rick Astley - Never Gonna Give You Up",
-  "thumbnail": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
-  "duration": 214,
-  "extractor": "Youtube",
-  "webpage_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-  "available_qualities": ["1080p", "720p", "480p", "360p"]
-}
-```
-
-### `POST /api/playlist`
-Extracts flat playlist metadata (titles, durations, thumbnails, and item links) in under 2 seconds.
-
-**Request Body**:
-```json
-{
-  "url": "https://www.youtube.com/playlist?list=PL..."
-}
-```
-
-### `POST /api/download`
-Processes and streams the requested media file directly to the client.
-
-**Request Body**:
-```json
-{
-  "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  "url": "https://www.youtube.com/watch?v=VIDEO_ID",
   "mode": "video",
   "container": "mp4",
   "quality": "1080p",
-  "audio_format": "mp3",
-  "job_id": "job_abc123"
+  "job_id": "my-download-1"
 }
 ```
 
-**Response**:
-- Binary stream (`video/mp4`, `video/webm`, or `audio/mpeg`).
-- Header: `Content-Disposition: attachment; filename="Video Title [id].mp4"`
+| Field | Values |
+|---|---|
+| `mode` | `video`, `audio` |
+| `container` | `mp4`, `webm` (video only) |
+| `quality` | `best` (prefers up to 1080p), or a height such as `2160p`, `1080p`, `720p` |
+| `audio_format` | `mp3`, `m4a`, `best` (audio only) |
+| `job_id` | Optional: letters, numbers, `-` and `_`, up to 64 characters |
 
-### `GET /api/progress/{job_id}`
-Returns active download percentage, transferred bytes, live speed, and ETA.
+</details>
 
----
+## Configuration
 
-## 8. Configuration & Environment Variables
+| Variable | Where | Default | Purpose |
+|---|---|---|---|
+| `VITE_API_URL` | Frontend | `http://127.0.0.1:8000` | Address of the backend |
+| `FRONTEND_ORIGIN` | Backend | `http://localhost:5173` | Website allowed to call the backend |
+| `MAX_CONCURRENT_DOWNLOADS` | Backend | `1` | Downloads allowed at the same time |
+| `TEMP_DIR` | Backend | System-dependent | Folder for temporary files |
+| `ENABLE_DEBUG_ENDPOINT` | Backend | `false` | Turns on `/api/debug`; keep off in production |
 
-### Backend (`backend/.env` or Render Dashboard)
-| Variable | Default | Purpose |
-|---|---|---|
-| `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed origin for CORS in production |
-| `TEMP_DIR` | `.temp_downloads` (Windows) / `/tmp/video-downloader` | Ephemeral buffer directory |
-| `MAX_CONCURRENT_DOWNLOADS` | `1` | Max active parallel downloads allowed before returning 503 |
-| `ENABLE_DEBUG_ENDPOINT` | `false` | Enables `/api/debug`. Keep off on public servers |
-| `ENVIRONMENT` | `development` | Environment mode (`development` or `production`) |
+Templates: [`backend/.env.example`](backend/.env.example) and [`frontend/.env.example`](frontend/.env.example).
 
-### Frontend (`frontend/.env` or Vercel Dashboard)
-| Variable | Default | Purpose |
-|---|---|---|
-| `VITE_API_URL` | `http://127.0.0.1:8000` | Target URL of the deployed FastAPI backend |
+## Deployment
 
----
+| Part | Host | Root directory | Required setting |
+|---|---|---|---|
+| Frontend | Vercel (Vite) | `frontend` | `VITE_API_URL` = your backend address |
+| Backend | Render (Docker) | `backend` | `FRONTEND_ORIGIN` = your website address |
 
-## 9. Production Deployment
+Set the backend health check path to `/api/health`.
 
-### Backend on Render (Docker)
-1. In the [Render Dashboard](https://dashboard.render.com/), create a **New Web Service**.
-2. Select repository, choose `Docker` runtime with root directory `backend`.
-3. Set health check path to `/api/health`.
-4. Configure environment variables:
-   - `FRONTEND_ORIGIN`: Your deployed Vercel frontend URL.
-   - `TEMP_DIR`: `/tmp/video-downloader`
-   - `MAX_CONCURRENT_DOWNLOADS`: `1`
-5. Click **Deploy Web Service**.
+## Project structure
 
-### Frontend on Vercel
-1. In the [Vercel Dashboard](https://vercel.com/), create a **New Project**.
-2. Select repository with root directory `frontend` and framework `Vite`.
-3. Add environment variable:
-   - `VITE_API_URL`: Your deployed Render backend URL.
-4. Click **Deploy**.
+```text
+Frame-Crunchbox/
+├── backend/
+│   ├── app/
+│   │   ├── routes/          API endpoints
+│   │   ├── services/        yt-dlp and token services
+│   │   └── utils/           URL checks and cleanup
+│   ├── tests/
+│   ├── yt_dlp_plugins/      Third-party yt-dlp plugin
+│   └── Dockerfile
+├── frontend/
+│   └── src/
+│       ├── components/      Interface
+│       └── services/        API client
+├── desktop/                 Windows app and build script
+└── docs/                    README images
+```
 
----
-
-## 10. Automated Tests
-
-Run backend tests using `pytest`:
+## Testing
 
 ```powershell
 cd backend
-pytest -v
+pytest
 ```
 
-Test suite validates:
-- System health checks and dependency availability (`/api/health`).
-- SSRF prevention against private, loopback, and metadata IPs.
-- Input validation and bad request handling (`/api/info`, `/api/download`, `/api/playlist`).
-- Filename sanitization and safe `Content-Disposition` encoding.
-- Streaming responses with cleanup lifecycle verification.
+## Responsible use
 
----
+Download only content that you own or have permission to save, and follow the terms of the site it comes from. Frame Crunchbox does not remove DRM.
 
-## 11. Legal Notice & Terms of Use
+## Acknowledgements
 
-This software is provided exclusively for processing and downloading media that users own or are legally authorized to access. Users are solely responsible for respecting platform Terms of Service, copyright laws, and intellectual property regulations. Frame Crunchbox operates strictly on public, unrestricted streams and does not bypass DRM protections or access controls.
+Built with [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org/), [FastAPI](https://fastapi.tiangolo.com/), [React](https://react.dev/) and [Lucide](https://lucide.dev/). The bundled token plugin comes from [bgutil-ytdlp-pot-provider-rs](https://github.com/jim60105/bgutil-ytdlp-pot-provider-rs).
+
+## Copyright
+
+Copyright © 2026 Ayush Shaurya. All rights reserved.
+
+The source code is published for viewing. Please ask for permission before copying, changing or redistributing it. Third-party components remain under their own licenses.
