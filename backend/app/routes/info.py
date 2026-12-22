@@ -110,7 +110,6 @@ def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
         DEFAULT_JS_RUNTIMES,
         DEFAULT_HTTP_HEADERS,
         get_effective_extractor_args,
-        get_proxy_opts,
         check_dependencies,
     )
 
@@ -165,7 +164,6 @@ def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
         "logger": DiagnosticLogger(),
-        **get_proxy_opts(url),
     }
 
     try:

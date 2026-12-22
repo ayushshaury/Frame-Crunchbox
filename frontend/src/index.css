@@ -126,6 +126,7 @@ button:disabled {
 }
 
 .nav-title {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.25rem;
@@ -295,27 +296,7 @@ button:disabled {
   transform: rotate(45deg);
 }
 
-.hero-eyebrow-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  user-select: none;
-}
 
-.hero-beacon-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #16A34A;
-  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7);
-  animation: beaconPulse 2s infinite;
-}
 
 /* Kinetic Bauhaus Heading */
 .hero-heading {
@@ -885,11 +866,6 @@ button:disabled {
 /* ─────────────────────────────────────────────────────────
    KEYFRAME ANIMATIONS FOR HERO & URL CONSOLE
    ───────────────────────────────────────────────────────── */
-@keyframes beaconPulse {
-  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.7); }
-  70% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
-}
 
 @keyframes heroDotPulse {
   0%, 100% { transform: scale(1) translateY(-2px); }

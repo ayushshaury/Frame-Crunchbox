@@ -28,10 +28,6 @@ class Settings(BaseSettings):
     # instead of attempting to spawn a local bgutil-pot server. Example: "http://127.0.0.1:4416"
     POT_BASE_URL: Optional[str] = os.getenv("POT_BASE_URL", None)
     
-    # Shared secret for home_relay.py, which carries YouTube traffic over the owner's home
-    # connection when YouTube blocks this server's IP. The relay is off when this is empty.
-    RELAY_TOKEN: Optional[str] = None
-
     # Exposes /api/debug, which reveals internal logs. Keep off on public servers.
     ENABLE_DEBUG_ENDPOINT: bool = False
 

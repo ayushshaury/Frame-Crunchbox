@@ -193,12 +193,7 @@ export default function App() {
                 <span className="eyebrow-dot dot-red" />
                 <span className="eyebrow-dot dot-yellow" />
                 <span className="eyebrow-dot dot-blue" />
-                <span className="eyebrow-text">MODERN MEDIA WORKBENCH</span>
-              </span>
-              <span className="hero-eyebrow-status">
-                <span className="hero-beacon-ring" />
-                <span className="hero-beacon-dot" />
-                <span>FAST ENGINE</span>
+                <span className="eyebrow-text">VIDEO &amp; PLAYLIST DOWNLOADER</span>
               </span>
             </div>
 
@@ -244,7 +239,7 @@ export default function App() {
               <span className="float-shape float-diamond" />
             </div>
 
-            <div className="bauhaus-badge" title="Frame_Crunchbox Kinetic Core">
+            <div className="bauhaus-badge" title="Frame Crunchbox Kinetic Core">
               <div className="badge-geo-corner" />
               <div className="badge-geo-circle" />
               <div className="badge-geo-square" />
@@ -328,7 +323,7 @@ export default function App() {
         <SupportedFormats />
       </main>
 
-      {/* Bauhaus Footer with Frame_Crunchbox branding and copyright */}
+      {/* Bauhaus Footer with Frame Crunchbox branding and copyright */}
       <footer className="minimal-footer">
         <div className="footer-inner">
           <div className="footer-brand-wrap">
@@ -337,10 +332,10 @@ export default function App() {
               <span className="shape-circle" />
               <span className="shape-triangle" />
             </div>
-            <span className="footer-brand">Frame_Crunchbox</span>
+            <span className="footer-brand">Frame Crunchbox</span>
           </div>
           <p className="footer-copyright">
-            Copyright © 2026 Frame_Crunchbox. All rights reserved.
+            Copyright © 2026 Frame Crunchbox. All rights reserved.
           </p>
           <p className="footer-notice">
             Download only content you own or have permission to use. Respect platform terms of service and applicable copyright regulations.

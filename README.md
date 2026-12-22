@@ -1,4 +1,4 @@
-# Frame_Crunchbox — Modern Media Workbench & Downloader
+# Frame Crunchbox — Video & Playlist Downloader
 
 A modern, high-performance web application designed with an editorial Bauhaus aesthetic to inspect public media metadata, discover available resolutions, and download individual videos or entire playlists as **MP4**, **WebM**, **MP3**, or **M4A** using **FastAPI**, **yt-dlp**, **FFmpeg**, and **React (Vite)**.
 
@@ -9,7 +9,7 @@ A modern, high-performance web application designed with an editorial Bauhaus ae
 ```mermaid
 graph TD
     subgraph Client["Client Tier (React + Vite)"]
-        UI["Frame_Crunchbox UI"]
+        UI["Frame Crunchbox UI"]
         SV["Single Video Mode"]
         PQ["Playlist & Batch Queue"]
         Cancel["AbortController Stream Cancellation"]
@@ -57,7 +57,7 @@ graph TD
 sequenceDiagram
     autonumber
     actor User as User
-    participant UI as Frame_Crunchbox UI
+    participant UI as Frame Crunchbox UI
     participant Backend as FastAPI Server
     participant Engine as yt-dlp & FFmpeg
 
@@ -281,7 +281,6 @@ Returns active download percentage, transferred bytes, live speed, and ETA.
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed origin for CORS in production |
 | `TEMP_DIR` | `.temp_downloads` (Windows) / `/tmp/video-downloader` | Ephemeral buffer directory |
 | `MAX_CONCURRENT_DOWNLOADS` | `1` | Max active parallel downloads allowed before returning 503 |
-| `RELAY_TOKEN` | empty | Secret shared with `home_relay.py`. Turns on the home relay. Store as a secret |
 | `ENABLE_DEBUG_ENDPOINT` | `false` | Enables `/api/debug`. Keep off on public servers |
 | `ENVIRONMENT` | `development` | Environment mode (`development` or `production`) |
 
@@ -303,21 +302,6 @@ Returns active download percentage, transferred bytes, live speed, and ETA.
    - `TEMP_DIR`: `/tmp/video-downloader`
    - `MAX_CONCURRENT_DOWNLOADS`: `1`
 5. Click **Deploy Web Service**.
-
-### Home relay (free, for when YouTube blocks the cloud host)
-
-YouTube often blocks cloud server IPs with "Sign in to confirm you're not a bot". `home_relay.py` lets the server send its YouTube traffic over your home connection instead. It uses the backend's existing Python packages, opens no ports, and only connects to YouTube domains.
-
-1. Deploy the backend, then run this on your PC from the project folder:
-   ```powershell
-   python backend\home_relay.py
-   ```
-2. The first run prints a `RELAY_TOKEN`. Add it in Render under **Environment** and deploy.
-3. Leave the window open. It reconnects by itself and prints `Connected` when ready.
-
-To start it hidden at Windows sign-in, put a shortcut to `pythonw.exe "<project>\backend\home_relay.py"` in the `shell:startup` folder. Its log is `%LOCALAPPDATA%\FrameCrunchbox\relay.log`. Turn it off in Task Manager under **Startup apps**.
-
-YouTube downloads work only while the script is running and the PC is awake and online. `/api/health` shows `home_relay_connected`. For another server, pass `--server https://your-backend-url`.
 
 ### Frontend on Vercel
 1. In the [Vercel Dashboard](https://vercel.com/), create a **New Project**.
@@ -348,4 +332,4 @@ Test suite validates:
 
 ## 11. Legal Notice & Terms of Use
 
-This software is provided exclusively for processing and downloading media that users own or are legally authorized to access. Users are solely responsible for respecting platform Terms of Service, copyright laws, and intellectual property regulations. Frame_Crunchbox operates strictly on public, unrestricted streams and does not bypass DRM protections or access controls.
+This software is provided exclusively for processing and downloading media that users own or are legally authorized to access. Users are solely responsible for respecting platform Terms of Service, copyright laws, and intellectual property regulations. Frame Crunchbox operates strictly on public, unrestricted streams and does not bypass DRM protections or access controls.

@@ -11,7 +11,6 @@ import yt_dlp
 from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError
 
 from app.config import settings
-from app.services.relay_service import relay
 from app.utils.cleanup import cleanup_path
 from app.utils.security import is_youtube_url, sanitize_filename
 
@@ -26,7 +25,10 @@ active_job_progress: Dict[str, Dict[str, Any]] = {}
 
 # Check if yt-dlp POT plugin is present without triggering duplicate registration
 import importlib.util
-POT_PLUGIN_AVAILABLE = bool(importlib.util.find_spec("yt_dlp_plugins"))
+try:
+    POT_PLUGIN_AVAILABLE = bool(importlib.util.find_spec("yt_dlp_plugins"))
+except ModuleNotFoundError:  # yt-dlp raises this when no plugin folder exists
+    POT_PLUGIN_AVAILABLE = False
 
 DEFAULT_EXTRACTOR_ARGS: Dict[str, Any] = {
     "youtube": {
@@ -41,6 +43,10 @@ DEFAULT_JS_RUNTIMES: Dict[str, Dict[str, Any]] = {
     "deno": {},
     "node": {},
 }
+
+# YouTube refuses media data with HTTP 403 for a random share of sessions (about 1 in 4 when
+# measured). All formats fail in such a session, and a new session usually works.
+MAX_DOWNLOAD_ATTEMPTS = 4
 
 DEFAULT_HTTP_HEADERS: Dict[str, str] = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -77,13 +83,6 @@ def get_effective_extractor_args(url: str = "") -> Dict[str, Any]:
     from app.services.pot_service import get_po_token
 
     args = copy.deepcopy(DEFAULT_EXTRACTOR_ARGS)
-    if relay.connected and is_youtube_url(url):
-        # A home IP does not need the extra clients or PO tokens. This client returns every
-        # quality without solving JavaScript, which is very slow on a small server and can
-        # exhaust its memory.
-        args["youtube"]["player_client"] = ["visionos"]
-        return args
-
     video_id = extract_youtube_id(url) if url else None
     
     po_token = get_po_token(video_id or "") if video_id else get_po_token("")
@@ -100,14 +99,6 @@ def get_effective_extractor_args(url: str = "") -> Dict[str, Any]:
         ]
         logger.debug("Injected dynamic PO token for video %s", video_id or "generic")
     return args
-
-
-def get_proxy_opts(url: str) -> Dict[str, Any]:
-    """
-    Routes YouTube traffic through the home relay while it is connected. Metadata and media
-    must share one exit IP because YouTube binds stream URLs to the requesting address.
-    """
-    return {"proxy": relay.proxy_url} if relay.connected and is_youtube_url(url) else {}
 
 
 def check_dependencies() -> Dict[str, Any]:
@@ -143,7 +134,6 @@ def check_dependencies() -> Dict[str, Any]:
         "ejs_available": ejs_ok,
         "pot_provider_available": is_pot_server_running(),
         "pot_plugin_available": POT_PLUGIN_AVAILABLE,
-        "home_relay_connected": relay.connected,
     }
 
 
@@ -153,9 +143,6 @@ def classify_ytdlp_error(err_msg: str) -> str:
     without mislabeling generic extraction errors as rate-limit blocks.
     """
     lower = err_msg.lower().replace("’", "'").replace("`", "'")
-
-    if relay.enabled and not relay.connected and ("429" in err_msg or "not a bot" in lower):
-        return "YouTube downloads are offline right now because the site's home connection is not running. Please try again later."
 
     if "429" in err_msg or "too many requests" in lower:
         return "YouTube has temporarily rate-limited anonymous requests from this server IP. Please wait a few minutes before trying again."
@@ -260,7 +247,6 @@ def fetch_video_info_sync(url: str) -> Dict[str, Any]:
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
-        **get_proxy_opts(url),
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -308,7 +294,6 @@ def fetch_playlist_info_sync(url: str) -> Dict[str, Any]:
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
-        **get_proxy_opts(url),
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -441,7 +426,6 @@ def download_media_sync(
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
-        **get_proxy_opts(url),
     }
 
     if mode == "audio":
@@ -521,11 +505,23 @@ def download_media_sync(
                     "bestvideo+bestaudio/best[ext=webm]/best"
                 )
 
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+    for attempt in range(1, MAX_DOWNLOAD_ATTEMPTS + 1):
         try:
-            ydl.download([url])
+            # A new YoutubeDL object starts a new YouTube session
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.download([url])
+            break
         except (DownloadError, ExtractorError, UnsupportedError) as e:
             err_msg = str(e)
+            if "HTTP Error 403" in err_msg and is_youtube_url(url) and attempt < MAX_DOWNLOAD_ATTEMPTS:
+                logger.warning("YouTube refused the media data; retrying with a new session (%d/%d)", attempt + 1, MAX_DOWNLOAD_ATTEMPTS)
+                if job_id:
+                    active_job_progress[job_id] = {
+                        "status": "preparing",
+                        "percent": 0,
+                        "message": "YouTube refused the connection. Trying again...",
+                    }
+                continue
             logger.error("yt-dlp download failed for %s: %s", url, err_msg, exc_info=True)
             raise ValueError(classify_ytdlp_error(err_msg))
         except Exception as e:

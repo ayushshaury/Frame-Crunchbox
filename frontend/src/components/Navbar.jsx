@@ -5,13 +5,13 @@ export default function Navbar({ activeTab, setActiveTab }) {
   return (
     <nav className="navbar">
       <div className="nav-container">
-        <a href="/" className="nav-brand" aria-label="Frame_Crunchbox Home" onClick={(e) => { e.preventDefault(); setActiveTab("single"); }}>
+        <a href="/" className="nav-brand" aria-label="Frame Crunchbox Home" onClick={(e) => { e.preventDefault(); setActiveTab("single"); }}>
           <div className="nav-logo-mark" aria-hidden="true">
             <span className="shape-square" />
             <span className="shape-circle" />
             <span className="shape-triangle" />
           </div>
-          <span className="nav-title">Frame_Crunchbox</span>
+          <span className="nav-title">Frame Crunchbox</span>
         </a>
 
         <div className="nav-links">

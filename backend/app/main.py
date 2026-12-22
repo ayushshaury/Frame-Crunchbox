@@ -15,7 +15,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from app.config import settings
 from app.routes import info, download
-from app.services.relay_service import relay, router as relay_router
 from app.services.ytdlp_service import check_dependencies
 from app.utils.cleanup import cleanup_stale_directories
 
@@ -35,7 +34,6 @@ async def lifespan(app: FastAPI):
     # Attempt spawning POT token provider server if binary is present
     from app.services.pot_service import start_pot_server, stop_pot_server
     start_pot_server()
-    await relay.start()
 
     deps = check_dependencies()
     logger.info(
@@ -55,7 +53,6 @@ async def lifespan(app: FastAPI):
     yield
     # Shutdown actions
     logger.info("Shutting down %s", settings.APP_NAME)
-    await relay.stop()
     stop_pot_server()
     cleanup_stale_directories(settings.TEMP_DIR, max_age_seconds=0)
 
@@ -95,7 +92,6 @@ async def health_check():
         "ejs_available": deps.get("ejs_available", False),
         "pot_provider_available": deps.get("pot_provider_available", False),
         "pot_plugin_available": deps.get("pot_plugin_available", False),
-        "home_relay_connected": deps.get("home_relay_connected", False),
         "yt_dlp_version": deps.get("yt_dlp_version", "unknown"),
     }
 
@@ -103,7 +99,6 @@ async def health_check():
 # Include sub-routers
 app.include_router(info.router, prefix="/api", tags=["Media Info"])
 app.include_router(download.router, prefix="/api", tags=["Media Download"])
-app.include_router(relay_router, prefix="/api")
 
 
 @app.exception_handler(Exception)

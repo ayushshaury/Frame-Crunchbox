@@ -34,7 +34,7 @@ export default function InitialLoader({ onComplete }) {
         </div>
 
         <div className="splash-brand-text">
-          <span className="splash-title">Frame_Crunchbox</span>
+          <span className="splash-title">Frame Crunchbox</span>
           <span className="splash-subtitle">VIDEO & AUDIO FORMAT UTILITY</span>
         </div>
 

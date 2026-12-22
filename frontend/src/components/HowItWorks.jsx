@@ -46,7 +46,7 @@ export default function HowItWorks() {
             </div>
             <h3 className="step-heading">Paste Link</h3>
             <p className="step-desc">
-              Add any public video or audio URL into the input field. Frame_Crunchbox resolves the source stream in real time.
+              Add any public video or audio URL into the input field. Frame Crunchbox resolves the source stream in real time.
             </p>
           </div>
         </div>

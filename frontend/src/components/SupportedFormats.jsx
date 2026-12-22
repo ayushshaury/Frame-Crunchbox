@@ -46,7 +46,7 @@ export default function SupportedFormats() {
       shadowColor: "var(--text-black)",
       badgeTag: "PUBLIC & SAFE",
       shape: "diamond",
-      text: "Frame_Crunchbox operates strictly on public, unrestricted media. DRM-encrypted content, private streams, and restricted videos are safely filtered out.",
+      text: "Frame Crunchbox operates strictly on public, unrestricted media. DRM-encrypted content, private streams, and restricted videos are safely filtered out.",
       liveData: "Public Access Only · No DRM"
     }
   ];
