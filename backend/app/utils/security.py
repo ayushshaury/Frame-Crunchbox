@@ -21,7 +21,8 @@ def is_ip_restricted(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     or unspecified ranges.
     """
     if (
-        ip.is_private
+        not ip.is_global  # also covers shared ranges such as 100.64.0.0/10
+        or ip.is_private
         or ip.is_loopback
         or ip.is_link_local
         or ip.is_multicast
@@ -29,6 +30,14 @@ def is_ip_restricted(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     ):
         return True
     return False
+
+
+def is_youtube_url(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(
+        host == domain or host.endswith(f".{domain}")
+        for domain in ("youtube.com", "youtu.be", "youtube-nocookie.com")
+    )
 
 
 def validate_and_sanitize_url(raw_url: str) -> str:

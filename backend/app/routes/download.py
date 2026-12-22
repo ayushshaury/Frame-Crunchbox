@@ -31,7 +31,7 @@ class DownloadRequest(BaseModel):
     container: Optional[str] = "mp4"
     quality: Optional[str] = "best"
     audio_format: Optional[str] = "mp3"
-    job_id: Optional[str] = None
+    job_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def get_media_type(filename: str) -> str:
@@ -130,9 +130,10 @@ async def start_download(payload: DownloadRequest):
             detail="The downloader is currently busy processing another media file. Please try again in a few moments."
         )
 
-    # Create dedicated per-download temp directory
-    temp_dir = Path(settings.TEMP_DIR) / f"job_{client_job_id}"
-    temp_dir.mkdir(parents=True, exist_ok=True)
+    # Create dedicated per-download temp directory. The name is generated here and never
+    # taken from the client, because this directory is served from and then deleted.
+    temp_dir = Path(settings.TEMP_DIR) / f"job_{uuid.uuid4().hex}"
+    temp_dir.mkdir(parents=True)
 
     active_job_progress[client_job_id] = {
         "status": "preparing",

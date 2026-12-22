@@ -281,6 +281,8 @@ Returns active download percentage, transferred bytes, live speed, and ETA.
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed origin for CORS in production |
 | `TEMP_DIR` | `.temp_downloads` (Windows) / `/tmp/video-downloader` | Ephemeral buffer directory |
 | `MAX_CONCURRENT_DOWNLOADS` | `1` | Max active parallel downloads allowed before returning 503 |
+| `RELAY_TOKEN` | empty | Secret shared with `home_relay.py`. Turns on the home relay. Store as a secret |
+| `ENABLE_DEBUG_ENDPOINT` | `false` | Enables `/api/debug`. Keep off on public servers |
 | `ENVIRONMENT` | `development` | Environment mode (`development` or `production`) |
 
 ### Frontend (`frontend/.env` or Vercel Dashboard)
@@ -301,6 +303,19 @@ Returns active download percentage, transferred bytes, live speed, and ETA.
    - `TEMP_DIR`: `/tmp/video-downloader`
    - `MAX_CONCURRENT_DOWNLOADS`: `1`
 5. Click **Deploy Web Service**.
+
+### Home relay (free, for when YouTube blocks the cloud host)
+
+YouTube often blocks cloud server IPs with "Sign in to confirm you're not a bot". `home_relay.py` lets the server send its YouTube traffic over your home connection instead. It uses the backend's existing Python packages, opens no ports, and only connects to YouTube domains.
+
+1. Deploy the backend, then run this on your PC from the project folder:
+   ```powershell
+   python backend\home_relay.py
+   ```
+2. The first run prints a `RELAY_TOKEN`. Add it in Render under **Environment** and deploy.
+3. Leave the window open. It reconnects by itself and prints `Connected` when ready.
+
+YouTube downloads work only while the script is running and the PC is awake and online. `/api/health` shows `home_relay_connected`. For another server, pass `--server https://your-backend-url`.
 
 ### Frontend on Vercel
 1. In the [Vercel Dashboard](https://vercel.com/), create a **New Project**.

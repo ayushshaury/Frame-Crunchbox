@@ -2,6 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
+from app.config import settings
 from app.utils.security import validate_and_sanitize_url, mask_url_for_logging
 from app.services.ytdlp_service import fetch_video_info, fetch_playlist_info
 
@@ -94,10 +95,13 @@ async def get_playlist_info(payload: InfoRequest):
 
 
 @router.get("/debug")
-async def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
+def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
     """
     Diagnostic endpoint to inspect raw yt-dlp logs and POT token provider status.
     """
+    if not settings.ENABLE_DEBUG_ENDPOINT:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
     import urllib.request
     import json
     import yt_dlp
@@ -106,6 +110,7 @@ async def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
         DEFAULT_JS_RUNTIMES,
         DEFAULT_HTTP_HEADERS,
         get_effective_extractor_args,
+        get_proxy_opts,
         check_dependencies,
     )
 
@@ -160,6 +165,7 @@ async def debug_extraction(url: str = "https://youtu.be/EmSNAtcHLm8"):
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
         "logger": DiagnosticLogger(),
+        **get_proxy_opts(url),
     }
 
     try:

@@ -11,8 +11,9 @@ import yt_dlp
 from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError
 
 from app.config import settings
+from app.services.relay_service import relay
 from app.utils.cleanup import cleanup_path
-from app.utils.security import sanitize_filename
+from app.utils.security import is_youtube_url, sanitize_filename
 
 logger = logging.getLogger("ytdlp_service")
 
@@ -94,6 +95,14 @@ def get_effective_extractor_args(url: str = "") -> Dict[str, Any]:
     return args
 
 
+def get_proxy_opts(url: str) -> Dict[str, Any]:
+    """
+    Routes YouTube traffic through the home relay while it is connected. Metadata and media
+    must share one exit IP because YouTube binds stream URLs to the requesting address.
+    """
+    return {"proxy": relay.proxy_url} if relay.connected and is_youtube_url(url) else {}
+
+
 def check_dependencies() -> Dict[str, Any]:
     """
     Checks if yt-dlp, ffmpeg, ffprobe, JavaScript runtimes, and POT provider are available.
@@ -127,6 +136,7 @@ def check_dependencies() -> Dict[str, Any]:
         "ejs_available": ejs_ok,
         "pot_provider_available": is_pot_server_running(),
         "pot_plugin_available": POT_PLUGIN_AVAILABLE,
+        "home_relay_connected": relay.connected,
     }
 
 
@@ -137,11 +147,14 @@ def classify_ytdlp_error(err_msg: str) -> str:
     """
     lower = err_msg.lower().replace("’", "'").replace("`", "'")
 
+    if relay.enabled and not relay.connected and ("429" in err_msg or "not a bot" in lower):
+        return "YouTube downloads are offline right now because the site's home connection is not running. Please try again later."
+
     if "429" in err_msg or "too many requests" in lower:
         return "YouTube has temporarily rate-limited anonymous requests from this server IP. Please wait a few minutes before trying again."
 
     if "sign in to confirm you're not a bot" in lower or "bot verification" in lower or ("sign in" in lower and "bot" in lower):
-        return "YouTube requires bot verification for this video from the current network. Please try another video or try again shortly."
+        return "YouTube requires bot verification for this video from the current network. This is a limit on the server, not a problem with your link."
 
     if "sign in" in lower and ("confirm your age" in lower or "age" in lower):
         return "This video is age-restricted and requires account authentication to access."
@@ -240,6 +253,7 @@ def fetch_video_info_sync(url: str) -> Dict[str, Any]:
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
+        **get_proxy_opts(url),
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -287,6 +301,7 @@ def fetch_playlist_info_sync(url: str) -> Dict[str, Any]:
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
+        **get_proxy_opts(url),
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -419,6 +434,7 @@ def download_media_sync(
         "extractor_args": get_effective_extractor_args(url),
         "js_runtimes": DEFAULT_JS_RUNTIMES,
         "http_headers": DEFAULT_HTTP_HEADERS,
+        **get_proxy_opts(url),
     }
 
     if mode == "audio":
